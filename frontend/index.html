@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Фотограф в городе</title>
+  <style>
+    :root { --ink:#39332e; --muted:#786e64; --paper:#f7f2eb; --card:#fffdf9; --accent:#9a7259; --line:#e7ddd2; }
+    * { box-sizing:border-box; }
+    body { margin:0; color:var(--ink); background:var(--paper); font:16px/1.5 Arial,sans-serif; }
+    .page { width:min(920px, calc(100% - 32px)); margin:0 auto; padding:34px 0 56px; }
+    header { text-align:center; padding:22px 10px 28px; }
+    .eyebrow { color:var(--accent); letter-spacing:.14em; text-transform:uppercase; font-size:12px; }
+    h1 { margin:8px 0; font-family:Georgia,serif; font-size:clamp(34px,7vw,54px); font-weight:400; }
+    .intro { max-width:620px; margin:0 auto; color:var(--muted); }
+    .hero { height:230px; border-radius:18px; margin:12px 0 24px; display:grid; place-items:center;
+      background:linear-gradient(135deg,#d9c6b5,#eee2d5 55%,#c6ad99); color:#fff; font:italic 38px Georgia,serif; }
+    .panel { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:22px; box-shadow:0 10px 35px #49311a0a; }
+    h2 { font:400 27px Georgia,serif; margin:0 0 6px; }
+    .hint { margin:0 0 16px; color:var(--muted); font-size:14px; }
+    #messages { min-height:180px; max-height:430px; overflow:auto; display:flex; flex-direction:column; gap:10px; padding:6px 0 14px; }
+    .bubble { max-width:88%; border-radius:15px; padding:11px 14px; white-space:pre-wrap; overflow-wrap:anywhere; }
+    .assistant { align-self:flex-start; background:#f0e8df; }
+    .user { align-self:flex-end; background:#9a7259; color:white; }
+    .controls { display:flex; gap:9px; }
+    input { min-width:0; flex:1; border:1px solid var(--line); border-radius:12px; padding:13px 14px; font:inherit; background:white; }
+    button { border:0; border-radius:12px; padding:12px 18px; background:var(--accent); color:white; font:inherit; cursor:pointer; }
+    button:disabled { opacity:.55; cursor:wait; }
+    #status { min-height:24px; margin:10px 2px 0; color:var(--muted); font-size:14px; }
+    .submit { display:none; margin-top:12px; background:#6d8068; }
+    footer { text-align:center; color:var(--muted); font-size:13px; padding:22px 0 0; }
+    @media(max-width:560px) { .panel{padding:16px} .controls{flex-direction:column} .controls button{width:100%} .hero{height:170px} }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header>
+      <div class="eyebrow">Фотография</div>
+      <h1>Фотограф</h1>
+      <p class="intro">Живые и естественные фотографии, в которых остаются настоящие эмоции и важные моменты.</p>
+    </header>
+    <div class="hero" aria-label="Место для фотографии">фотографии</div>
+    <section class="panel">
+      <h2>Обсудим вашу съёмку?</h2>
+      <p class="hint">Расскажите, какую фотосессию вы хотите. Помощник ответит на вопросы и поможет оформить заявку.</p>
+      <div id="messages" aria-live="polite">
+        <div class="bubble assistant">Здравствуйте! Я помощник фотографа в городе. Подскажу по съёмке и помогу оставить заявку. Какую фотосессию вы рассматриваете?</div>
+      </div>
+      <form id="chat-form" class="controls">
+        <input id="message" autocomplete="off" placeholder="Напишите сообщение..." maxlength="5000" required>
+        <button id="send" type="submit">Отправить</button>
+      </form>
+      <button id="submit-lead" class="submit" type="button">Подтвердить и отправить заявку</button>
+      <div id="status" role="status"></div>
+    </section>
+    <footer>Фотограф в городе</footer>
+  </main>
+<script>
+  const messagesEl = document.getElementById("messages");
+  const form = document.getElementById("chat-form");
+  const input = document.getElementById("message");
+  const sendButton = document.getElementById("send");
+  const submitButton = document.getElementById("submit-lead");
+  const statusEl = document.getElementById("status");
+  const history = [];
+  let sendingLead = false;
+
+  function addMessage(role, content) {
+    const node = document.createElement("div");
+    node.className = "bubble " + role;
+    node.textContent = content;
+    messagesEl.appendChild(node);
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+  }
+
+  function isConfirmation(text) {
+    return /^(да|верно|всё верно|все верно|подтверждаю|отправляй|отправляем|согласен|согласна)[.! ]*$/i.test(text.trim());
+  }
+
+  async function sendLead() {
+    if (sendingLead) return;
+    sendingLead = true;
+    submitButton.disabled = true;
+    statusEl.textContent = "Отправляем заявку...";
+    try {
+      const response = await fetch("/api/chat/lead", {
+        method: "POST",
+        headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({history})
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.detail || "Не удалось отправить заявку");
+      statusEl.textContent = "Спасибо! Заявка отправлена фотографу. Она свяжется с вами для уточнения деталей.";
+      submitButton.style.display = "none";
+    } catch (error) {
+      statusEl.textContent = error.message || "Не удалось отправить заявку. Попробуйте ещё раз.";
+      submitButton.disabled = false;
+    } finally {
+      sendingLead = false;
+    }
+  }
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const text = input.value.trim();
+    if (!text) return;
+    const lastAssistant = [...history].reverse().find(item => item.role === "assistant")?.content || "";
+    const shouldSendLead = isConfirmation(text) && /всё верно|все верно|отправляем|подтвердите|проверьте данные/i.test(lastAssistant);
+
+    addMessage("user", text);
+    history.push({role:"user", content:text});
+    input.value = "";
+    sendButton.disabled = true;
+    statusEl.textContent = "Помощник печатает...";
+    try {
+      const response = await fetch("/api/chat", {
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({message:text, history:history.slice(0,-1)})
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.detail || "Ошибка ответа помощника");
+      const reply = data.reply || "Не удалось получить ответ.";
+      addMessage("assistant", reply);
+      history.push({role:"assistant", content:reply});
+      statusEl.textContent = "";
+      if (shouldSendLead) await sendLead();
+      else if (/всё верно|все верно|отправляем|подтвердите|проверьте данные/i.test(reply)) {
+        submitButton.style.display = "inline-block";
+      }
+    } catch (error) {
+      statusEl.textContent = error.message || "Не удалось отправить сообщение.";
+    } finally {
+      sendButton.disabled = false;
+      input.focus();
+    }
+  });
+
+  submitButton.addEventListener("click", sendLead);
+</script>
+</body>
+</html>
