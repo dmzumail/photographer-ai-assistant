@@ -1,0 +1,94 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: photographer-backend
+  namespace: photographer-ai
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: photographer-backend
+  template:
+    metadata:
+      labels:
+        app: photographer-backend
+    spec:
+      containers:
+        - name: backend
+          image: photographer-backend:latest
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 8000
+          env:
+            - name: POSTGRES_HOST
+              value: postgres
+            - name: POSTGRES_PORT
+              value: "5432"
+            - name: POSTGRES_DB
+              valueFrom:
+                secretKeyRef:
+                  name: photographer-secrets
+                  key: POSTGRES_DB
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: photographer-secrets
+                  key: POSTGRES_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: photographer-secrets
+                  key: POSTGRES_PASSWORD
+            - name: GIGACHAT_AUTH_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: photographer-secrets
+                  key: GIGACHAT_AUTH_KEY
+            - name: GIGACHAT_SCOPE
+              value: GIGACHAT_API_PERS
+            - name: GIGACHAT_MODEL
+              value: GigaChat-3-Ultra
+            - name: GIGACHAT_VERIFY_SSL
+              value: "false"
+            - name: SMTP_HOST
+              valueFrom:
+                secretKeyRef:
+                  name: photographer-secrets
+                  key: SMTP_HOST
+            - name: SMTP_PORT
+              value: "465"
+            - name: SMTP_USE_SSL
+              value: "true"
+            - name: SMTP_USER
+              valueFrom:
+                secretKeyRef:
+                  name: photographer-secrets
+                  key: SMTP_USER
+            - name: SMTP_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: photographer-secrets
+                  key: SMTP_PASSWORD
+            - name: NOTIFY_EMAIL
+              valueFrom:
+                secretKeyRef:
+                  name: photographer-secrets
+                  key: NOTIFY_EMAIL
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: photographer-backend
+  namespace: photographer-ai
+spec:
+  selector:
+    app: photographer-backend
+  ports:
+    - port: 8000
+      targetPort: 8000
